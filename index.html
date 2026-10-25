@@ -717,6 +717,7 @@
         this.stepTimer = 0;
         this.hitMarker = { timer: 0, maxDuration: 0.28, isFatal: false, damage: 0, isArmor: false, color: '#ffffff', size: 8 };
         this.floatingDamageNumbers = [];
+        this.bloodDecals = [];
 
         // Level Editor State
         this.gameMode = 'PLAY'; // 'PLAY' or 'EDITOR'
@@ -1061,6 +1062,10 @@
               this.map[r][c] = tileValue;
             }
           }
+        }
+
+        if (this.bloodDecals && (tileValue === 1 || tileValue === 2)) {
+          this.bloodDecals = this.bloodDecals.filter(d => this.isFloor(d.x, d.y));
         }
         this.updateMapStats();
       }
@@ -1426,6 +1431,11 @@
         this.activeGrenades = []; this.smokeClouds = []; this.noisePings = [];
         this.hitMarker = { timer: 0, maxDuration: 0.28, isFatal: false, damage: 0, isArmor: false, color: '#ffffff', size: 8 };
         this.floatingDamageNumbers = [];
+        if (isMatchStart) {
+          this.bloodDecals = [];
+        } else if (this.bloodDecals && this.bloodDecals.length > 350) {
+          this.bloodDecals = this.bloodDecals.slice(-350);
+        }
         this.playerProfile.roundKills = 0; this.playerProfile.roundKillEarnings = 0;
         this.actionProgress = 0; this.actionType = null;
 
@@ -1715,7 +1725,9 @@
             const d = Math.hypot(ent.x - g.x, ent.y - g.y);
             if (d < rad) {
               const dmg = GameConfig.grenades.HE.damage * (1 - d / rad);
-              this.applyDamage(ent, dmg, prof);
+              const actualDmg = this.applyDamage(ent, dmg, prof);
+              const angle = Math.atan2(ent.y - g.y, ent.x - g.x);
+              this.spawnBloodSplatter(ent.x, ent.y, angle, actualDmg, ent.hp <= 0);
             }
           };
           checkEntity(this.player, this.playerProfile);
@@ -2171,6 +2183,108 @@
         for (let i = 0; i < count; i++) {
           const a = Math.random() * Math.PI * 2, spd = 40 + Math.random() * 120;
           this.particles.push({ x: x, y: y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color: color, radius: 2, alpha: 1, life: 0.28 });
+        }
+      }
+
+      isFloor(x, y) {
+        return !this.isSolid(x, y);
+      }
+
+      addBloodDecal(x, y, radius, color, alpha = 0.85, angle = 0, stretch = 1.0) {
+        // Enforce decal generation strictly on floor tiles
+        if (!this.isFloor(x, y)) return;
+
+        if (!this.bloodDecals) this.bloodDecals = [];
+        this.bloodDecals.push({
+          x: x,
+          y: y,
+          radius: Math.max(1.5, radius),
+          color: color || '#991b1b',
+          alpha: alpha,
+          angle: angle,
+          stretch: stretch
+        });
+
+        // Cap persistent decals to ensure consistent 60fps performance
+        if (this.bloodDecals.length > 500) {
+          this.bloodDecals.shift();
+        }
+      }
+
+      spawnBloodSplatter(x, y, hitAngle, damage = 30, isFatal = false) {
+        const bloodShades = ['#7f1d1d', '#991b1b', '#b91c1c', '#881337', '#6b071a', '#9f1239'];
+        const getRandomBloodColor = () => bloodShades[Math.floor(Math.random() * bloodShades.length)];
+
+        // 1. Immediate Persistent Impact Decals on Floor Tiles
+        const baseRadius = isFatal ? (6.5 + Math.random() * 4.5) : Math.min(8.5, 3.8 + (damage / 24));
+
+        // Central pool / primary splat at hit location
+        this.addBloodDecal(
+          x + (Math.random() - 0.5) * 4,
+          y + (Math.random() - 0.5) * 4,
+          baseRadius,
+          getRandomBloodColor(),
+          0.9,
+          hitAngle + (Math.random() - 0.5) * 0.4,
+          1.25 + Math.random() * 0.6
+        );
+
+        // Core satellite splotches clustered around hit center
+        const clusterCount = isFatal ? (5 + Math.floor(Math.random() * 4)) : (3 + Math.floor(Math.random() * 3));
+        for (let i = 0; i < clusterCount; i++) {
+          const spreadDist = 4 + Math.random() * (isFatal ? 18 : 12);
+          const spreadAngle = hitAngle + (Math.random() - 0.5) * 1.9;
+          const px = x + Math.cos(spreadAngle) * spreadDist;
+          const py = y + Math.sin(spreadAngle) * spreadDist;
+          this.addBloodDecal(
+            px,
+            py,
+            (baseRadius * 0.4) + Math.random() * 2.2,
+            getRandomBloodColor(),
+            0.82 + Math.random() * 0.12,
+            spreadAngle,
+            1.1 + Math.random() * 0.8
+          );
+        }
+
+        // Directional arterial spray / droplets propelled along bullet vector
+        const sprayCount = isFatal ? (7 + Math.floor(Math.random() * 5)) : (4 + Math.floor(Math.random() * 4));
+        for (let i = 0; i < sprayCount; i++) {
+          const sprayDist = 12 + Math.random() * (isFatal ? 44 : 28);
+          const sprayAng = hitAngle + (Math.random() - 0.5) * 0.95;
+          const sx = x + Math.cos(sprayAng) * sprayDist;
+          const sy = y + Math.sin(sprayAng) * sprayDist;
+          this.addBloodDecal(
+            sx,
+            sy,
+            1.5 + Math.random() * 2.5,
+            getRandomBloodColor(),
+            0.75 + Math.random() * 0.15,
+            sprayAng,
+            1.6 + Math.random() * 1.4
+          );
+        }
+
+        // 2. Dynamic Airborne Blood Droplet Particles
+        // These fly outwards and deposit additional persistent decals upon hitting floor
+        const dropletCount = isFatal ? 16 : (8 + Math.floor(damage / 12));
+        for (let i = 0; i < dropletCount; i++) {
+          const a = hitAngle + (Math.random() - 0.5) * (isFatal ? 2.2 : 1.4);
+          const spd = 60 + Math.random() * (isFatal ? 240 : 160);
+          const flightTime = 0.14 + Math.random() * 0.22;
+          this.particles.push({
+            type: 'blood_droplet',
+            x: x,
+            y: y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            color: getRandomBloodColor(),
+            radius: 1.8 + Math.random() * 1.6,
+            life: flightTime,
+            maxLife: flightTime,
+            alpha: 1.0,
+            deposited: false
+          });
         }
       }
 
@@ -3012,11 +3126,16 @@
               // Apply damage factoring in armor/helmet
               const actualDamage = this.applyDamage(ent, b.damage, prof);
 
-              // Impact particles: blood splash for organic hit
-              const bloodColor = (b.team === 'Team_Alpha') ? '#ef4444' : '#38bdf8';
-              this.spawnSparks(hitInfo.hitX, hitInfo.hitY, bloodColor, 7);
-
               const isFatal = ent.hp <= 0;
+
+              // Persistent blood splatter decals & airborne particles on floor tiles at hit location
+              const hitDir = Math.atan2(b.vy, b.vx);
+              this.spawnBloodSplatter(hitInfo.hitX, hitInfo.hitY, hitDir, actualDamage, isFatal);
+
+              // If enemy has armor, also spawn deflection sparks
+              if (hadArmor) {
+                this.spawnSparks(hitInfo.hitX, hitInfo.hitY, '#38bdf8', 4);
+              }
 
               // Visual Hit Marker on Crosshair when bullet hits enemy entity
               const aliveSpectated = (this.player && this.player.hp <= 0) ? this.bots.find(sb => sb.team === 'Team_Alpha' && sb.hp > 0) : null;
@@ -3092,7 +3211,29 @@
         // 10. Update Particles
         for (let i = this.particles.length - 1; i >= 0; i--) {
           const p = this.particles[i];
-          p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; p.alpha = Math.max(0, p.life * 4);
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.type === 'blood_droplet') {
+            p.vx *= 0.88; // Aerodynamic drag
+            p.vy *= 0.88;
+            p.alpha = Math.max(0, p.life / p.maxLife);
+            // When droplet decelerates and hits the floor, deposit a persistent decal
+            if (p.life <= 0.05 && !p.deposited) {
+              p.deposited = true;
+              this.addBloodDecal(
+                p.x,
+                p.y,
+                p.radius * (0.8 + Math.random() * 0.5),
+                p.color,
+                0.82,
+                Math.random() * Math.PI,
+                1.2 + Math.random() * 0.8
+              );
+            }
+          } else {
+            p.alpha = Math.max(0, p.life * 4);
+          }
           if (p.life <= 0) this.particles.splice(i, 1);
         }
 
@@ -3187,6 +3328,9 @@
             }
           }
         }
+
+        // 1.5. Persistent Blood Splatter Decals on Floor Tiles
+        this.renderBloodDecals(ctx);
 
         // 2. Bomb Sites A & B Zones
         ['A', 'B'].forEach(s => {
@@ -3433,6 +3577,41 @@
         // 13. Screen Crosshair & Radar
         this.renderCrosshair(ctx);
         this.renderRadar();
+      }
+
+      renderBloodDecals(ctx) {
+        if (!this.bloodDecals || this.bloodDecals.length === 0) return;
+        ctx.save();
+        for (let i = 0; i < this.bloodDecals.length; i++) {
+          const d = this.bloodDecals[i];
+          ctx.save();
+          ctx.globalAlpha = d.alpha || 0.85;
+          ctx.fillStyle = d.color;
+          ctx.translate(d.x, d.y);
+          if (d.angle) ctx.rotate(d.angle);
+
+          if (d.stretch && d.stretch > 1.2) {
+            // Elongated arterial streak droplet
+            ctx.beginPath();
+            ctx.ellipse(0, 0, d.radius * d.stretch, d.radius, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Organic puddle / droplet splotch
+            ctx.beginPath();
+            ctx.arc(0, 0, d.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Dark coagulated core for tactile depth
+          if (d.radius > 4) {
+            ctx.fillStyle = 'rgba(69, 10, 10, 0.72)';
+            ctx.beginPath();
+            ctx.arc(0, 0, d.radius * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
       }
 
       renderCrosshair(ctx) {
