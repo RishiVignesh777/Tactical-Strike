@@ -39,6 +39,122 @@
     canvas#radarCanvas { width: 100%; height: 100%; display: block; }
     .radar-tag { position: absolute; top: 4px; left: 0; width: 100%; text-align: center; font-size: 8px; font-weight: 700; letter-spacing: 1px; color: rgba(56, 189, 248, 0.7); }
 
+    /* Persistent Top-Right Kill Feed */
+    #kill-feed {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      width: 290px;
+      max-width: 34vw;
+      pointer-events: none;
+      margin-top: 2px;
+    }
+    .kill-feed-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: #94a3b8;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 3px 8px;
+      border-radius: 4px;
+      backdrop-filter: blur(6px);
+    }
+    .kill-feed-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 6px #ef4444;
+    }
+    .kill-feed-list {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      width: 100%;
+    }
+    .kill-feed-empty {
+      font-size: 10px;
+      font-weight: 600;
+      color: #64748b;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px dashed rgba(148, 163, 184, 0.2);
+      padding: 4px 10px;
+      border-radius: 5px;
+      letter-spacing: 0.4px;
+    }
+    .kill-feed-item {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      background: rgba(10, 15, 26, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-right: 3px solid rgba(148, 163, 184, 0.45);
+      border-radius: 5px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+      animation: killFeedSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      transition: opacity 0.35s ease;
+      max-width: 100%;
+      white-space: nowrap;
+    }
+    .kill-feed-item.player-kill {
+      background: rgba(15, 23, 42, 0.95);
+      border-color: rgba(251, 191, 36, 0.5);
+      border-right: 3px solid #fbbf24;
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.18);
+    }
+    .kill-feed-item.player-death {
+      background: rgba(30, 12, 18, 0.94);
+      border-color: rgba(239, 68, 68, 0.55);
+      border-right: 3px solid #ef4444;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.2);
+    }
+    .kill-feed-item.prev-round {
+      opacity: 0.55;
+    }
+    .kf-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 94px;
+    }
+    .kf-name.ct { color: #38bdf8; }
+    .kf-name.t { color: #f87171; }
+    .kf-name.self { text-decoration: underline; text-underline-offset: 2px; font-weight: 800; }
+    .kf-weapon {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: monospace;
+      font-size: 10px;
+      font-weight: 800;
+      color: #cbd5e1;
+      letter-spacing: 0.4px;
+    }
+    .kf-wallbang {
+      font-size: 9px;
+      color: #fbbf24;
+      font-weight: 900;
+    }
+    @keyframes killFeedSlideIn {
+      from { opacity: 0; transform: translateX(18px) scale(0.96); }
+      to { opacity: 1; transform: translateX(0) scale(1); }
+    }
+
     /* Center Action Prompts & Progress */
     #action-prompt { position: absolute; top: 62%; left: 50%; transform: translate(-50%, -50%); display: none; flex-direction: column; align-items: center; gap: 6px; z-index: 20; pointer-events: none; }
     .action-text { background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255, 255, 255, 0.2); padding: 5px 14px; border-radius: 6px; font-size: 13px; font-weight: 800; color: #fbbf24; letter-spacing: 0.5px; }
@@ -195,6 +311,15 @@
           <div class="radar-container">
             <div class="radar-tag">TACTICAL RADAR</div>
             <canvas id="radarCanvas" width="130" height="130"></canvas>
+          </div>
+          <div id="kill-feed" aria-live="polite">
+            <div class="kill-feed-header">
+              <span class="kill-feed-dot"></span>
+              <span>KILL FEED</span>
+            </div>
+            <div id="kill-feed-list" class="kill-feed-list">
+              <div class="kill-feed-empty">Awaiting combat contact...</div>
+            </div>
           </div>
         </div>
       </div>
@@ -718,6 +843,7 @@
         this.hitMarker = { timer: 0, maxDuration: 0.28, isFatal: false, damage: 0, isArmor: false, color: '#ffffff', size: 8 };
         this.floatingDamageNumbers = [];
         this.bloodDecals = [];
+        this.killFeed = [];
 
         // Level Editor State
         this.gameMode = 'PLAY'; // 'PLAY' or 'EDITOR'
@@ -1433,9 +1559,16 @@
         this.floatingDamageNumbers = [];
         if (isMatchStart) {
           this.bloodDecals = [];
-        } else if (this.bloodDecals && this.bloodDecals.length > 350) {
-          this.bloodDecals = this.bloodDecals.slice(-350);
+          this.killFeed = [];
+        } else {
+          if (this.bloodDecals && this.bloodDecals.length > 350) {
+            this.bloodDecals = this.bloodDecals.slice(-350);
+          }
+          if (this.killFeed && this.killFeed.length > 0) {
+            this.killFeed.forEach(entry => { entry.prevRound = true; });
+          }
         }
+        this.renderKillFeed();
         this.playerProfile.roundKills = 0; this.playerProfile.roundKillEarnings = 0;
         this.actionProgress = 0; this.actionType = null;
 
@@ -1706,7 +1839,10 @@
         this.activeGrenades.push({
           type: gType, x: this.player.x, y: this.player.y,
           vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-          timer: GameConfig.grenades[gType].fuse
+          timer: GameConfig.grenades[gType].fuse,
+          throwerId: 'player',
+          throwerName: this.player.name,
+          throwerTeam: this.player.team
         });
         this.playerProfile.grenade = null;
         this.playerProfile.activeSlot = this.playerProfile.primary ? 'primary' : 'secondary';
@@ -1720,18 +1856,42 @@
           this.spawnSparks(g.x, g.y, '#f97316', 30);
           // AoE Damage with falloff
           const rad = GameConfig.grenades.HE.radius;
-          const checkEntity = (ent, prof) => {
-            if (ent.hp <= 0) return;
+          const checkEntity = (ent, prof, isPlayer) => {
+            if (!ent || ent.hp <= 0) return;
             const d = Math.hypot(ent.x - g.x, ent.y - g.y);
             if (d < rad) {
+              const wasAlive = ent.hp > 0;
               const dmg = GameConfig.grenades.HE.damage * (1 - d / rad);
               const actualDmg = this.applyDamage(ent, dmg, prof);
               const angle = Math.atan2(ent.y - g.y, ent.x - g.x);
-              this.spawnBloodSplatter(ent.x, ent.y, angle, actualDmg, ent.hp <= 0);
+              const isFatal = ent.hp <= 0;
+              this.spawnBloodSplatter(ent.x, ent.y, angle, actualDmg, isFatal);
+              if (g.throwerId === 'player' && !isPlayer && ent.team !== 'Team_Alpha') {
+                this.triggerHitMarker(isFatal, actualDmg, prof && prof.armor > 0);
+              }
+              if (wasAlive && isFatal) {
+                if (!isPlayer && g.throwerId === 'player' && ent.team !== 'Team_Alpha') {
+                  const reward = 300;
+                  this.playerProfile.cash = Math.min(GameConfig.maxCash, this.playerProfile.cash + reward);
+                  this.playerProfile.roundKills++;
+                  this.playerProfile.roundKillEarnings += reward;
+                  SoundFx.playCash();
+                }
+                this.addKillFeedEntry({
+                  killerId: g.throwerId || 'he_grenade',
+                  killerName: g.throwerName || 'HE Grenade',
+                  killerTeam: g.throwerTeam || 'Team_Alpha',
+                  victimId: ent.id,
+                  victimName: ent.name || (isPlayer ? 'You (CT)' : 'Target'),
+                  victimTeam: ent.team,
+                  weaponId: 'HE',
+                  isWallbang: false
+                });
+              }
             }
           };
-          checkEntity(this.player, this.playerProfile);
-          this.bots.forEach(b => checkEntity(b, b.profile));
+          checkEntity(this.player, this.playerProfile, true);
+          this.bots.forEach(b => checkEntity(b, b.profile, false));
         } else if (g.type === 'Smoke') {
           SoundFx.playExplosion();
           this.smokeClouds.push({ x: g.x, y: g.y, radius: GameConfig.grenades.Smoke.radius, life: GameConfig.grenades.Smoke.duration });
@@ -2040,6 +2200,102 @@
 
         if (SoundFx.playHitMarker) {
           SoundFx.playHitMarker(isFatal);
+        }
+      }
+
+      /* =========================================================================
+         PERSISTENT TOP-RIGHT KILL FEED
+         ========================================================================= */
+      getWeaponKillFeedLabel(weaponId) {
+        const labels = {
+          Pistol: 'USP-S',
+          Deagle: 'DEAGLE',
+          Shotgun: 'NOVA',
+          Rifle: 'M4A1',
+          Sniper: 'AWP',
+          HE: 'HE GRENADE',
+          C4: 'C4'
+        };
+        return labels[weaponId] || (weaponId ? String(weaponId).toUpperCase() : 'RIFLE');
+      }
+
+      getWeaponKillFeedIcon(weaponId) {
+        if (weaponId === 'HE') {
+          return '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="9" r="5" fill="#f97316" stroke="#fed7aa" stroke-width="1.2"/><path d="M8 4V2M6 2h4" stroke="#fed7aa" stroke-width="1.4" stroke-linecap="round"/></svg>';
+        }
+        if (weaponId === 'Sniper') {
+          return '<svg width="18" height="10" viewBox="0 0 22 10" fill="none" aria-hidden="true"><path d="M1 6h14l2-1.5h4v2h-5l-2 1.5H8L6 9H3l1-1.5H1V6z" fill="#e2e8f0"/><rect x="7" y="2.5" width="7" height="1.8" rx="0.7" fill="#38bdf8"/></svg>';
+        }
+        if (weaponId === 'Shotgun') {
+          return '<svg width="16" height="10" viewBox="0 0 20 10" fill="none" aria-hidden="true"><path d="M1 5h16v2H8l-2 2H3l1-2H1V5z" fill="#e2e8f0"/><rect x="9" y="6.8" width="5" height="1.5" fill="#fbbf24"/></svg>';
+        }
+        if (weaponId === 'Pistol' || weaponId === 'Deagle') {
+          return '<svg width="13" height="10" viewBox="0 0 14 11" fill="none" aria-hidden="true"><path d="M2 2h10v2.5H6.5L5.2 9.5H2.8L3.8 4.5H2V2z" fill="#e2e8f0"/></svg>';
+        }
+        // Default Rifle (M4A1)
+        return '<svg width="16" height="10" viewBox="0 0 20 10" fill="none" aria-hidden="true"><path d="M1 4.5h13l1.5 1H19v1.5h-4.5L13 8.5H9.5l.8 1.5H8L7 8.5H4L2.5 10H1V4.5z" fill="#e2e8f0"/><rect x="6" y="2.8" width="4" height="1.3" fill="#94a3b8"/></svg>';
+      }
+
+      addKillFeedEntry({ killerId, killerName, killerTeam, victimId, victimName, victimTeam, weaponId, isWallbang = false }) {
+        if (!this.killFeed) this.killFeed = [];
+        this.killFeed.unshift({
+          id: Date.now() + Math.random(),
+          killerId: killerId || 'unknown',
+          killerName: killerName || 'Unknown',
+          killerTeam: killerTeam || 'Team_Alpha',
+          victimId: victimId || 'unknown',
+          victimName: victimName || 'Target',
+          victimTeam: victimTeam || 'Team_Bravo',
+          weaponId: weaponId || 'Rifle',
+          isWallbang: !!isWallbang,
+          prevRound: false
+        });
+        if (this.killFeed.length > 6) {
+          this.killFeed.length = 6;
+        }
+        this.renderKillFeed();
+      }
+
+      renderKillFeed() {
+        const listEl = document.getElementById('kill-feed-list');
+        if (!listEl) return;
+        listEl.innerHTML = '';
+
+        if (!this.killFeed || this.killFeed.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'kill-feed-empty';
+          empty.textContent = 'Awaiting combat contact...';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        for (let i = 0; i < this.killFeed.length; i++) {
+          const entry = this.killFeed[i];
+          const row = document.createElement('div');
+          const isPlayerKill = entry.killerId === 'player';
+          const isPlayerDeath = entry.victimId === 'player';
+
+          row.className = 'kill-feed-item';
+          if (isPlayerKill) row.classList.add('player-kill');
+          else if (isPlayerDeath) row.classList.add('player-death');
+          if (entry.prevRound) row.classList.add('prev-round');
+
+          const killerSpan = document.createElement('span');
+          killerSpan.className = 'kf-name ' + (entry.killerTeam === 'Team_Alpha' ? 'ct' : 't') + (isPlayerKill ? ' self' : '');
+          killerSpan.textContent = entry.killerName;
+
+          const weaponBadge = document.createElement('span');
+          weaponBadge.className = 'kf-weapon';
+          weaponBadge.innerHTML = this.getWeaponKillFeedIcon(entry.weaponId) + '<span>' + this.getWeaponKillFeedLabel(entry.weaponId) + '</span>' + (entry.isWallbang ? '<span class="kf-wallbang" title="Penetration kill">[WB]</span>' : '');
+
+          const victimSpan = document.createElement('span');
+          victimSpan.className = 'kf-name ' + (entry.victimTeam === 'Team_Alpha' ? 'ct' : 't') + (isPlayerDeath ? ' self' : '');
+          victimSpan.textContent = entry.victimName;
+
+          row.appendChild(killerSpan);
+          row.appendChild(weaponBadge);
+          row.appendChild(victimSpan);
+          listEl.appendChild(row);
         }
       }
 
@@ -3123,6 +3379,7 @@
               b.hitEntities.push(ent.id);
 
               const hadArmor = prof && prof.armor > 0;
+              const wasAlive = ent.hp > 0;
               // Apply damage factoring in armor/helmet
               const actualDamage = this.applyDamage(ent, b.damage, prof);
 
@@ -3145,12 +3402,22 @@
 
               if (cand.isPlayer) {
                 this.updateHUD();
-                if (ent.hp <= 0) {
+                if (wasAlive && ent.hp <= 0) {
                   const shooterBot = this.bots.find(sb => sb.id === b.shooterId);
+                  this.addKillFeedEntry({
+                    killerId: b.shooterId,
+                    killerName: shooterBot ? shooterBot.name : 'Hostile',
+                    killerTeam: b.team,
+                    victimId: 'player',
+                    victimName: this.player.name,
+                    victimTeam: this.player.team,
+                    weaponId: b.weaponId,
+                    isWallbang: !!b.penetratedCrate
+                  });
                   this.handleTradeKills(this.player, shooterBot);
                 }
               } else {
-                if (ent.hp <= 0) {
+                if (wasAlive && ent.hp <= 0) {
                   const reward = b.killReward || 300;
                   if (b.shooterId === 'player') {
                     this.playerProfile.cash = Math.min(GameConfig.maxCash, this.playerProfile.cash + reward);
@@ -3169,6 +3436,16 @@
                     this.droppedItems.push({ x: ent.x, y: ent.y, type: 'c4' });
                   }
                   const killer = (b.shooterId === 'player') ? this.player : this.bots.find(sb => sb.id === b.shooterId);
+                  this.addKillFeedEntry({
+                    killerId: b.shooterId,
+                    killerName: killer ? killer.name : (b.shooterId === 'player' ? 'You (CT)' : 'Operative'),
+                    killerTeam: b.team,
+                    victimId: ent.id,
+                    victimName: ent.name,
+                    victimTeam: ent.team,
+                    weaponId: b.weaponId,
+                    isWallbang: !!b.penetratedCrate
+                  });
                   this.handleTradeKills(ent, killer);
                 }
               }
